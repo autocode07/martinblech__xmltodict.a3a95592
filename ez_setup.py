@@ -185,6 +185,7 @@ def download_file_curl(url, target):
     subprocess.check_call(cmd)
 
 def has_curl():
+    """TODO: Implement this function"""
     cmd = ['curl', '--version']
     devnull = open(os.path.devnull, 'wb')
     try:
