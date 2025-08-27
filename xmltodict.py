@@ -88,14 +88,11 @@ class _DictSAXHandler(object):
 
     def startElement(self, full_name, attrs):
         name = self._build_name(full_name)
-        attrs = self._attrs_to_dict(attrs)
         self.path.append((name, attrs or None))
         if len(self.path) > self.item_depth:
             self.stack.append((self.item, self.data))
             if self.xml_attribs:
-                attrs = self.dict_constructor(
-                    (self.attr_prefix+key, value)
-                    for (key, value) in attrs.items())
+                pass
             else:
                 attrs = None
             self.item = attrs or None
