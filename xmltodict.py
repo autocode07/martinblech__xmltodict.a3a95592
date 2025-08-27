@@ -141,14 +141,6 @@ class _DictSAXHandler(object):
             key, data = result
         if item is None:
             item = self.dict_constructor()
-        try:
-            value = item[key]
-            if isinstance(value, list):
-                value.append(data)
-            else:
-                item[key] = [value, data]
-        except KeyError:
-            item[key] = data
         return item
 
 
