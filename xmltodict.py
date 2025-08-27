@@ -257,11 +257,6 @@ def _emit(key, value, content_handler,
           pretty=False,
           newl='\n',
           indent='\t'):
-    if preprocessor is not None:
-        result = preprocessor(key, value)
-        if result is None:
-            return
-        key, value = result
     if not isinstance(value, (list, tuple)):
         value = [value]
     if depth == 0 and len(value) > 1:
@@ -287,14 +282,10 @@ def _emit(key, value, content_handler,
         if pretty:
             content_handler.ignorableWhitespace(depth * indent)
         content_handler.startElement(key, AttributesImpl(attrs))
-        if pretty and children:
-            content_handler.ignorableWhitespace(newl)
         for child_key, child_value in children:
             _emit(child_key, child_value, content_handler,
                   attr_prefix, cdata_key, depth+1, preprocessor,
                   pretty, newl, indent)
-        if cdata is not None:
-            content_handler.characters(cdata)
         if pretty and children:
             content_handler.ignorableWhitespace(depth * indent)
         content_handler.endElement(key)
