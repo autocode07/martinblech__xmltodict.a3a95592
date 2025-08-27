@@ -327,8 +327,6 @@ def unparse(input_dict, output=None, encoding='utf-8', full_document=True,
     content_handler = XMLGenerator(output, encoding)
     if full_document:
         content_handler.startDocument()
-    for key, value in input_dict.items():
-        _emit(key, value, content_handler, **kwargs)
     if full_document:
         content_handler.endDocument()
     if must_return:
