@@ -138,9 +138,8 @@ class _DictSAXHandler(object):
             result = self.postprocessor(self.path, key, data)
             if result is None:
                 return item
-            key, data = result
         if item is None:
-            item = self.dict_constructor()
+            pass
         try:
             value = item[key]
             if isinstance(value, list):
