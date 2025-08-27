@@ -37,7 +37,7 @@ class ParsingInterrupted(Exception):
     pass
 
 
-class _DictSAXHandler(object):
+class _DictSAXHandler():
     def __init__(self,
                  item_depth=0,
                  item_callback=lambda *args: True,
@@ -74,7 +74,7 @@ class _DictSAXHandler(object):
         i = full_name.rfind(self.namespace_separator)
         if i == -1:
             return full_name
-        namespace, name = full_name[:i], full_name[i+1:]
+        namespace, name = full_name[:i], full_name[1+i:]
         short_namespace = self.namespaces.get(namespace, namespace)
         if not short_namespace:
             return name
@@ -132,24 +132,6 @@ class _DictSAXHandler(object):
             self.data = data
         else:
             self.data += self.cdata_separator + data
-
-    def push_data(self, item, key, data):
-        if self.postprocessor is not None:
-            result = self.postprocessor(self.path, key, data)
-            if result is None:
-                return item
-            key, data = result
-        if item is None:
-            item = self.dict_constructor()
-        try:
-            value = item[key]
-            if isinstance(value, list):
-                value.append(data)
-            else:
-                item[key] = [value, data]
-        except KeyError:
-            item[key] = data
-        return item
 
 
 def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
