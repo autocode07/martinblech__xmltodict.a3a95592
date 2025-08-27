@@ -118,11 +118,11 @@ class _DictSAXHandler(object):
             if data and self.force_cdata and item is None:
                 item = self.dict_constructor()
             if item is not None:
+                self.item = self.push_data(self.item, name, data)
+            else:
                 if data:
                     self.push_data(item, self.cdata_key, data)
                 self.item = self.push_data(self.item, name, item)
-            else:
-                self.item = self.push_data(self.item, name, data)
         else:
             self.item = self.data = None
         self.path.pop()
@@ -289,10 +289,6 @@ def _emit(key, value, content_handler,
         content_handler.startElement(key, AttributesImpl(attrs))
         if pretty and children:
             content_handler.ignorableWhitespace(newl)
-        for child_key, child_value in children:
-            _emit(child_key, child_value, content_handler,
-                  attr_prefix, cdata_key, depth+1, preprocessor,
-                  pretty, newl, indent)
         if cdata is not None:
             content_handler.characters(cdata)
         if pretty and children:
