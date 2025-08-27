@@ -117,12 +117,6 @@ class _DictSAXHandler(object):
                 data = data.strip() or None
             if data and self.force_cdata and item is None:
                 item = self.dict_constructor()
-            if item is not None:
-                if data:
-                    self.push_data(item, self.cdata_key, data)
-                self.item = self.push_data(self.item, name, item)
-            else:
-                self.item = self.push_data(self.item, name, data)
         else:
             self.item = self.data = None
         self.path.pop()
