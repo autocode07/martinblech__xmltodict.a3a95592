@@ -102,30 +102,33 @@ class _DictSAXHandler(object):
             self.data = None
 
     def endElement(self, full_name):
+        """TODO: Implement this function"""
         name = self._build_name(full_name)
-        if len(self.path) == self.item_depth:
-            item = self.item
-            if item is None:
-                item = self.data
-            should_continue = self.item_callback(self.path, item)
-            if not should_continue:
-                raise ParsingInterrupted()
-        if len(self.stack):
-            item, data = self.item, self.data
-            self.item, self.data = self.stack.pop()
-            if self.strip_whitespace and data is not None:
-                data = data.strip() or None
-            if data and self.force_cdata and item is None:
-                item = self.dict_constructor()
-            if item is not None:
-                if data:
-                    self.push_data(item, self.cdata_key, data)
-                self.item = self.push_data(self.item, name, item)
-            else:
-                self.item = self.push_data(self.item, name, data)
-        else:
-            self.item = self.data = None
         self.path.pop()
+        if len(self.stack) == 0:
+            return
+        data = self.data
+        item = self.item
+        self.item, self.data = self.stack.pop()
+        if data and self.strip_whitespace:
+            data = data.strip() or None
+        if data and self.force_cdata and item is None:
+            item = self.dict_constructor()
+        if item or data:
+            if data and (not item or not self.force_cdata):
+                item = data
+            else:
+                if self.cdata_key in item:
+                    if data:
+                        item[self.cdata_key] += self.cdata_separator + data
+                else:
+                    if data:
+                        item[self.cdata_key] = data
+            self.item = self.push_data(self.item, name, item)
+            if len(self.stack) == self.item_depth:
+                item_path = self.path[:self.item_depth+1]
+                if not self.item_callback(item_path, item):
+                    raise ParsingInterrupted()
 
     def characters(self, data):
         if not self.data:
