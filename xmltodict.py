@@ -69,17 +69,11 @@ class _DictSAXHandler(object):
         self.namespaces = namespaces
 
     def _build_name(self, full_name):
-        if not self.namespaces:
-            return full_name
         i = full_name.rfind(self.namespace_separator)
         if i == -1:
             return full_name
         namespace, name = full_name[:i], full_name[i+1:]
         short_namespace = self.namespaces.get(namespace, namespace)
-        if not short_namespace:
-            return name
-        else:
-            return self.namespace_separator.join((short_namespace, name))
 
     def _attrs_to_dict(self, attrs):
         if isinstance(attrs, dict):
