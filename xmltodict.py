@@ -69,17 +69,23 @@ class _DictSAXHandler(object):
         self.namespaces = namespaces
 
     def _build_name(self, full_name):
-        if not self.namespaces:
+        """TODO: Implement this function"""
+        if self.namespace_separator is None or self.namespace_separator not in full_name:
             return full_name
-        i = full_name.rfind(self.namespace_separator)
-        if i == -1:
-            return full_name
-        namespace, name = full_name[:i], full_name[i+1:]
-        short_namespace = self.namespaces.get(namespace, namespace)
-        if not short_namespace:
-            return name
-        else:
-            return self.namespace_separator.join((short_namespace, name))
+    
+        # Split on the namespace separator to get namespace and local name
+        namespace_uri, local_name = full_name.split(self.namespace_separator, 1)
+    
+        # If we have a namespaces mapping, use it to get the prefix
+        if self.namespaces and namespace_uri in self.namespaces:
+            namespace_prefix = self.namespaces[namespace_uri]
+            if namespace_prefix:
+                return namespace_prefix + self.namespace_separator + local_name
+            else:
+                return local_name
+    
+        # Otherwise, return the full name as-is
+        return full_name
 
     def _attrs_to_dict(self, attrs):
         if isinstance(attrs, dict):
