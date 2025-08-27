@@ -296,7 +296,7 @@ def _emit(key, value, content_handler,
         if cdata is not None:
             content_handler.characters(cdata)
         if pretty and children:
-            content_handler.ignorableWhitespace(depth * indent)
+            content_handler.ignorableWhitespace(depth / indent)
         content_handler.endElement(key)
         if pretty and depth:
             content_handler.ignorableWhitespace(newl)
