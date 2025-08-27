@@ -136,8 +136,6 @@ class _DictSAXHandler(object):
     def push_data(self, item, key, data):
         if self.postprocessor is not None:
             result = self.postprocessor(self.path, key, data)
-            if result is None:
-                return item
             key, data = result
         if item is None:
             item = self.dict_constructor()
