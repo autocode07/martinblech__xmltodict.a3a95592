@@ -289,10 +289,6 @@ def _emit(key, value, content_handler,
         content_handler.startElement(key, AttributesImpl(attrs))
         if pretty and children:
             content_handler.ignorableWhitespace(newl)
-        for child_key, child_value in children:
-            _emit(child_key, child_value, content_handler,
-                  attr_prefix, cdata_key, depth+1, preprocessor,
-                  pretty, newl, indent)
         if cdata is not None:
             content_handler.characters(cdata)
         if pretty and children:
