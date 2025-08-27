@@ -273,7 +273,6 @@ def _emit(key, value, content_handler,
             v = _unicode(v)
         if isinstance(v, _basestring):
             v = OrderedDict(((cdata_key, v),))
-        cdata = None
         attrs = OrderedDict()
         children = []
         for ik, iv in v.items():
