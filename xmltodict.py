@@ -249,57 +249,70 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
     return handler.item
 
 
-def _emit(key, value, content_handler,
-          attr_prefix='@',
-          cdata_key='#text',
-          depth=0,
-          preprocessor=None,
-          pretty=False,
-          newl='\n',
-          indent='\t'):
+def _emit(key, value, content_handler, attr_prefix='@', cdata_key='#text',
+    depth=0, preprocessor=None, pretty=False, newl='\n', indent='\t'):
+    """TODO: Implement this function"""
     if preprocessor is not None:
         result = preprocessor(key, value)
         if result is None:
             return
         key, value = result
-    if not isinstance(value, (list, tuple)):
-        value = [value]
-    if depth == 0 and len(value) > 1:
-        raise ValueError('document with multiple roots')
-    for v in value:
-        if v is None:
-            v = OrderedDict()
-        elif not isinstance(v, dict):
-            v = _unicode(v)
-        if isinstance(v, _basestring):
-            v = OrderedDict(((cdata_key, v),))
-        cdata = None
-        attrs = OrderedDict()
-        children = []
-        for ik, iv in v.items():
-            if ik == cdata_key:
-                cdata = iv
-                continue
-            if ik.startswith(attr_prefix):
-                attrs[ik[len(attr_prefix):]] = iv
-                continue
-            children.append((ik, iv))
+    
+    if not isinstance(value, (dict, list)):
+        # Simple value - create element with text content
         if pretty:
-            content_handler.ignorableWhitespace(depth * indent)
-        content_handler.startElement(key, AttributesImpl(attrs))
-        if pretty and children:
-            content_handler.ignorableWhitespace(newl)
-        for child_key, child_value in children:
-            _emit(child_key, child_value, content_handler,
-                  attr_prefix, cdata_key, depth+1, preprocessor,
-                  pretty, newl, indent)
-        if cdata is not None:
-            content_handler.characters(cdata)
-        if pretty and children:
-            content_handler.ignorableWhitespace(depth * indent)
+            content_handler.ignorableWhitespace(newl + indent * depth)
+        
+        attrs = AttributesImpl({})
+        content_handler.startElement(key, attrs)
+        if value is not None:
+            content_handler.characters(_unicode(value))
         content_handler.endElement(key)
-        if pretty and depth:
-            content_handler.ignorableWhitespace(newl)
+        return
+    
+    if isinstance(value, list):
+        # Multiple elements with same name
+        for item in value:
+            _emit(key, item, content_handler, attr_prefix, cdata_key, depth, preprocessor, pretty, newl, indent)
+        return
+    
+    # Dictionary - handle as element with potential attributes and children
+    if pretty:
+        content_handler.ignorableWhitespace(newl + indent * depth)
+    
+    # Separate attributes from child elements
+    attrs = {}
+    children = {}
+    text_content = None
+    
+    for child_key, child_value in value.items():
+        if child_key.startswith(attr_prefix):
+            # Attribute
+            attr_name = child_key[len(attr_prefix):]
+            attrs[attr_name] = _unicode(child_value)
+        elif child_key == cdata_key:
+            # Text content
+            text_content = child_value
+        else:
+            # Child element
+            children[child_key] = child_value
+    
+    # Start element with attributes
+    attrs_impl = AttributesImpl(attrs)
+    content_handler.startElement(key, attrs_impl)
+    
+    # Add text content if present
+    if text_content is not None:
+        content_handler.characters(_unicode(text_content))
+    
+    # Add child elements
+    for child_key, child_value in children.items():
+        _emit(child_key, child_value, content_handler, attr_prefix, cdata_key, depth + 1, preprocessor, pretty, newl, indent)
+    
+    # End element
+    if pretty and children:
+        content_handler.ignorableWhitespace(newl + indent * depth)
+    content_handler.endElement(key)
 
 
 def unparse(input_dict, output=None, encoding='utf-8', full_document=True,
