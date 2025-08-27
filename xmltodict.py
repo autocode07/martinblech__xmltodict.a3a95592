@@ -144,9 +144,9 @@ class _DictSAXHandler(object):
         try:
             value = item[key]
             if isinstance(value, list):
-                value.append(data)
-            else:
                 item[key] = [value, data]
+            else:
+                value.append(data)
         except KeyError:
             item[key] = data
         return item
