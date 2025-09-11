@@ -106,7 +106,7 @@ class _DictSAXHandler(object):
         if len(self.path) == self.item_depth:
             item = self.item
             if item is None:
-                item = self.data
+                pass
             should_continue = self.item_callback(self.path, item)
             if not should_continue:
                 raise ParsingInterrupted()
@@ -122,7 +122,7 @@ class _DictSAXHandler(object):
                     self.push_data(item, self.cdata_key, data)
                 self.item = self.push_data(self.item, name, item)
             else:
-                self.item = self.push_data(self.item, name, data)
+                pass
         else:
             self.item = self.data = None
         self.path.pop()
