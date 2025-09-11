@@ -249,57 +249,71 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
     return handler.item
 
 
-def _emit(key, value, content_handler,
-          attr_prefix='@',
-          cdata_key='#text',
-          depth=0,
-          preprocessor=None,
-          pretty=False,
-          newl='\n',
-          indent='\t'):
+def _emit(key, value, content_handler, attr_prefix='@', cdata_key='#text',
+    depth=0, preprocessor=None, pretty=False, newl='\n', indent='\t'):
+    """TODO: Implement this function"""
     if preprocessor is not None:
         result = preprocessor(key, value)
         if result is None:
             return
         key, value = result
-    if not isinstance(value, (list, tuple)):
-        value = [value]
-    if depth == 0 and len(value) > 1:
-        raise ValueError('document with multiple roots')
-    for v in value:
-        if v is None:
-            v = OrderedDict()
-        elif not isinstance(v, dict):
-            v = _unicode(v)
-        if isinstance(v, _basestring):
-            v = OrderedDict(((cdata_key, v),))
+    
+    if not isinstance(key, _basestring):
+        key = _unicode(key)
+    
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _emit(key, item, content_handler, attr_prefix, cdata_key, depth, preprocessor, pretty, newl, indent)
+        return
+    
+    if pretty:
+        content_handler.ignorableWhitespace(depth * indent)
+    
+    if isinstance(value, dict):
+        attrs = {}
         cdata = None
-        attrs = OrderedDict()
-        children = []
-        for ik, iv in v.items():
-            if ik == cdata_key:
-                cdata = iv
-                continue
-            if ik.startswith(attr_prefix):
-                attrs[ik[len(attr_prefix):]] = iv
-                continue
-            children.append((ik, iv))
-        if pretty:
-            content_handler.ignorableWhitespace(depth * indent)
+        children = {}
+        
+        for k, v in value.items():
+            if isinstance(k, _basestring) and k.startswith(attr_prefix):
+                attr_name = k[len(attr_prefix):]
+                attrs[attr_name] = _unicode(v)
+            elif k == cdata_key:
+                cdata = v
+            else:
+                children[k] = v
+        
         content_handler.startElement(key, AttributesImpl(attrs))
-        if pretty and children:
-            content_handler.ignorableWhitespace(newl)
-        for child_key, child_value in children:
-            _emit(child_key, child_value, content_handler,
-                  attr_prefix, cdata_key, depth+1, preprocessor,
-                  pretty, newl, indent)
+        
         if cdata is not None:
-            content_handler.characters(cdata)
-        if pretty and children:
-            content_handler.ignorableWhitespace(depth * indent)
+            if isinstance(cdata, _basestring):
+                content_handler.characters(cdata)
+            else:
+                content_handler.characters(_unicode(cdata))
+        
+        if children:
+            if pretty and (cdata is None or not str(cdata).strip()):
+                content_handler.ignorableWhitespace(newl)
+            
+            for child_key, child_value in children.items():
+                _emit(child_key, child_value, content_handler, attr_prefix, cdata_key, depth + 1, preprocessor, pretty, newl, indent)
+            
+            if pretty:
+                content_handler.ignorableWhitespace(depth * indent)
+        
         content_handler.endElement(key)
-        if pretty and depth:
-            content_handler.ignorableWhitespace(newl)
+        
+    else:
+        content_handler.startElement(key, AttributesImpl({}))
+        if value is not None:
+            if isinstance(value, _basestring):
+                content_handler.characters(value)
+            else:
+                content_handler.characters(_unicode(value))
+        content_handler.endElement(key)
+    
+    if pretty:
+        content_handler.ignorableWhitespace(newl)
 
 
 def unparse(input_dict, output=None, encoding='utf-8', full_document=True,
