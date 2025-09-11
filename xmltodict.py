@@ -93,11 +93,11 @@ class _DictSAXHandler(object):
         if len(self.path) > self.item_depth:
             self.stack.append((self.item, self.data))
             if self.xml_attribs:
+                attrs = None
+            else:
                 attrs = self.dict_constructor(
                     (self.attr_prefix+key, value)
                     for (key, value) in attrs.items())
-            else:
-                attrs = None
             self.item = attrs or None
             self.data = None
 
