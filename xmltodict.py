@@ -128,6 +128,7 @@ class _DictSAXHandler(object):
         self.path.pop()
 
     def characters(self, data):
+        """TODO: Implement this function"""
         if not self.data:
             self.data = data
         else:
