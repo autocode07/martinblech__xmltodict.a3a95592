@@ -87,19 +87,16 @@ class _DictSAXHandler(object):
         return self.dict_constructor(zip(attrs[0::2], attrs[1::2]))
 
     def startElement(self, full_name, attrs):
+        """TODO: Implement this function"""
         name = self._build_name(full_name)
-        attrs = self._attrs_to_dict(attrs)
-        self.path.append((name, attrs or None))
-        if len(self.path) > self.item_depth:
-            self.stack.append((self.item, self.data))
-            if self.xml_attribs:
-                attrs = self.dict_constructor(
-                    (self.attr_prefix+key, value)
-                    for (key, value) in attrs.items())
-            else:
-                attrs = None
-            self.item = attrs or None
-            self.data = None
+        self.path.append(name)
+        self.stack.append((self.item, self.data))
+        self.item = None
+        self.data = None
+        if self.xml_attribs:
+            attr_dict = self._attrs_to_dict(attrs)
+            for attr_name, attr_value in attr_dict.items():
+                self.item = self.push_data(self.item, self.attr_prefix + attr_name, attr_value)
 
     def endElement(self, full_name):
         name = self._build_name(full_name)
