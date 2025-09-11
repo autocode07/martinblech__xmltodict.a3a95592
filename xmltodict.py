@@ -38,19 +38,11 @@ class ParsingInterrupted(Exception):
 
 
 class _DictSAXHandler(object):
-    def __init__(self,
-                 item_depth=0,
-                 item_callback=lambda *args: True,
-                 xml_attribs=True,
-                 attr_prefix='@',
-                 cdata_key='#text',
-                 force_cdata=False,
-                 cdata_separator='',
-                 postprocessor=None,
-                 dict_constructor=OrderedDict,
-                 strip_whitespace=True,
-                 namespace_separator=':',
-                 namespaces=None):
+    def __init__(self, item_depth=0, item_callback=lambda *args: True,
+                 xml_attribs=True, attr_prefix='@', cdata_key='#text',
+                 force_cdata=False, cdata_separator='', postprocessor=None,
+                 dict_constructor=OrderedDict, strip_whitespace=True,
+                 namespace_separator=':', namespaces=None):
         self.path = []
         self.stack = []
         self.data = None
