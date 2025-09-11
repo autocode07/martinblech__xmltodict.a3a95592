@@ -134,21 +134,30 @@ class _DictSAXHandler(object):
             self.data += self.cdata_separator + data
 
     def push_data(self, item, key, data):
-        if self.postprocessor is not None:
-            result = self.postprocessor(self.path, key, data)
-            if result is None:
-                return item
-            key, data = result
+        """TODO: Implement this function"""
         if item is None:
             item = self.dict_constructor()
-        try:
-            value = item[key]
-            if isinstance(value, list):
-                value.append(data)
+    
+        if self.postprocessor is not None:
+            result = self.postprocessor(self.path, key, data)
+            if result is not None:
+                key, data = result
             else:
-                item[key] = [value, data]
-        except KeyError:
+                return item
+    
+        if key in item:
+            # Key already exists, need to handle multiple values
+            existing = item[key]
+            if isinstance(existing, list):
+                # Already a list, append to it
+                existing.append(data)
+            else:
+                # Convert to list
+                item[key] = [existing, data]
+        else:
+            # New key, just set it
             item[key] = data
+    
         return item
 
 
