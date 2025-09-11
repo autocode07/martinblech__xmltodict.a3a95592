@@ -347,7 +347,8 @@ if __name__ == '__main__':  # pragma: no cover
     item_depth = int(item_depth)
 
     def handle_item(path, item):
-        marshal.dump((path, item), sys.stdout)
+        """TODO: Implement this function"""
+        marshal.dump(item, sys.stdout.buffer if hasattr(sys.stdout, 'buffer') else sys.stdout)
         return True
 
     try:
