@@ -153,7 +153,7 @@ class _DictSAXHandler(object):
 
 
 def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
-          namespace_separator=':', **kwargs):
+    namespace_separator=':', **kwargs):
     """Parse the given XML input and convert it into a dictionary.
 
     `xml_input` can either be a `string` or a file-like object.
@@ -165,12 +165,12 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
     Simple example::
 
         >>> import xmltodict
-        >>> doc = xmltodict.parse(\"\"\"
+        >>> doc = xmltodict.parse(""\"
         ... <a prop="x">
         ...   <b>1</b>
         ...   <b>2</b>
         ... </a>
-        ... \"\"\")
+        ... ""\")
         >>> doc['a']['@prop']
         u'x'
         >>> doc['a']['b']
@@ -192,11 +192,11 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
         ...     print 'path:%s item:%s' % (path, item)
         ...     return True
         ...
-        >>> xmltodict.parse(\"\"\"
+        >>> xmltodict.parse(""\"
         ... <a prop="x">
         ...   <b>1</b>
         ...   <b>2</b>
-        ... </a>\"\"\", item_depth=2, item_callback=handle)
+        ... </a>""\", item_depth=2, item_callback=handle)
         path:[(u'a', {u'prop': u'x'}), (u'b', None)] item:1
         path:[(u'a', {u'prop': u'x'}), (u'b', None)] item:2
 
@@ -221,31 +221,29 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
         OrderedDict([(u'a', u'hello')])
 
     """
-    handler = _DictSAXHandler(namespace_separator=namespace_separator,
-                              **kwargs)
-    if isinstance(xml_input, _unicode):
-        if not encoding:
-            encoding = 'utf-8'
-        xml_input = xml_input.encode(encoding)
-    if not process_namespaces:
-        namespace_separator = None
-    parser = expat.ParserCreate(
-        encoding,
-        namespace_separator
-    )
+    handler = _DictSAXHandler(namespace_separator=namespace_separator, **kwargs)
+    if process_namespaces:
+        parser = expat.ParserCreateNS(encoding, namespace_separator)
+    else:
+        parser = expat.ParserCreate(encoding)
+    
     try:
-        parser.ordered_attributes = True
-    except AttributeError:
-        # Jython's expat does not support ordered_attributes
+        parser.DefaultHandler = lambda data: None
+        parser.StartElementHandler = handler.startElement
+        parser.EndElementHandler = handler.endElement
+        parser.CharacterDataHandler = handler.characters
+        
+        if hasattr(xml_input, 'read'):
+            # File-like object
+            parser.ParseFile(xml_input)
+        else:
+            # String input
+            if isinstance(xml_input, _unicode):
+                xml_input = xml_input.encode(encoding or 'utf-8')
+            parser.Parse(xml_input, True)
+    except ParsingInterrupted:
         pass
-    parser.StartElementHandler = handler.startElement
-    parser.EndElementHandler = handler.endElement
-    parser.CharacterDataHandler = handler.characters
-    parser.buffer_text = True
-    try:
-        parser.ParseFile(xml_input)
-    except (TypeError, AttributeError):
-        parser.Parse(xml_input, True)
+    
     return handler.item
 
 
