@@ -38,26 +38,15 @@ class ParsingInterrupted(Exception):
 
 
 class _DictSAXHandler(object):
-    def __init__(self,
-                 item_depth=0,
-                 item_callback=lambda *args: True,
-                 xml_attribs=True,
-                 attr_prefix='@',
-                 cdata_key='#text',
-                 force_cdata=False,
-                 cdata_separator='',
-                 postprocessor=None,
-                 dict_constructor=OrderedDict,
-                 strip_whitespace=True,
-                 namespace_separator=':',
-                 namespaces=None):
-        self.path = []
-        self.stack = []
-        self.data = None
-        self.item = None
+
+    def __init__(self, item_depth=0, item_callback=lambda *args: True,
+        xml_attribs=True, attr_prefix='@', cdata_key='#text', force_cdata=
+        False, cdata_separator='', postprocessor=None, dict_constructor=
+        OrderedDict, strip_whitespace=True, namespace_separator=':',
+        namespaces=None):
         self.item_depth = item_depth
-        self.xml_attribs = xml_attribs
         self.item_callback = item_callback
+        self.xml_attribs = xml_attribs
         self.attr_prefix = attr_prefix
         self.cdata_key = cdata_key
         self.force_cdata = force_cdata
@@ -66,90 +55,101 @@ class _DictSAXHandler(object):
         self.dict_constructor = dict_constructor
         self.strip_whitespace = strip_whitespace
         self.namespace_separator = namespace_separator
-        self.namespaces = namespaces
+        self.namespaces = namespaces or {}
+        self.stack = []
+        self.path = []
+        self.item = None
 
     def _build_name(self, full_name):
-        if not self.namespaces:
-            return full_name
-        i = full_name.rfind(self.namespace_separator)
-        if i == -1:
-            return full_name
-        namespace, name = full_name[:i], full_name[i+1:]
-        short_namespace = self.namespaces.get(namespace, namespace)
-        if not short_namespace:
-            return name
-        else:
-            return self.namespace_separator.join((short_namespace, name))
+        if self.namespace_separator and self.namespace_separator in full_name:
+            namespace, name = full_name.rsplit(self.namespace_separator, 1)
+            if namespace in self.namespaces:
+                return self.namespaces[namespace] + self.namespace_separator + name
+        return full_name
 
     def _attrs_to_dict(self, attrs):
-        if isinstance(attrs, dict):
-            return attrs
-        return self.dict_constructor(zip(attrs[0::2], attrs[1::2]))
+        if not self.xml_attribs or not attrs:
+            return self.dict_constructor()
+        
+        result = self.dict_constructor()
+        # attrs is a list of (name, value) pairs when ordered_attributes is True
+        if isinstance(attrs, list):
+            for i in range(0, len(attrs), 2):
+                name = self._build_name(attrs[i])
+                value = attrs[i + 1]
+                result[self.attr_prefix + name] = value
+        else:
+            # fallback for when ordered_attributes is not supported
+            for name, value in attrs.items():
+                name = self._build_name(name)
+                result[self.attr_prefix + name] = value
+        return result
 
     def startElement(self, full_name, attrs):
         name = self._build_name(full_name)
-        attrs = self._attrs_to_dict(attrs)
-        self.path.append((name, attrs or None))
-        if len(self.path) > self.item_depth:
-            self.stack.append((self.item, self.data))
-            if self.xml_attribs:
-                attrs = self.dict_constructor(
-                    (self.attr_prefix+key, value)
-                    for (key, value) in attrs.items())
-            else:
-                attrs = None
-            self.item = attrs or None
-            self.data = None
+        attrs_dict = self._attrs_to_dict(attrs)
+        
+        element = self.dict_constructor()
+        element.update(attrs_dict)
+        
+        self.stack.append(element)
+        self.path.append((name, attrs_dict if attrs_dict else None))
 
     def endElement(self, full_name):
         name = self._build_name(full_name)
-        if len(self.path) == self.item_depth:
-            item = self.item
-            if item is None:
-                item = self.data
-            should_continue = self.item_callback(self.path, item)
-            if not should_continue:
-                raise ParsingInterrupted()
-        if len(self.stack):
-            item, data = self.item, self.data
-            self.item, self.data = self.stack.pop()
-            if self.strip_whitespace and data is not None:
-                data = data.strip() or None
-            if data and self.force_cdata and item is None:
-                item = self.dict_constructor()
-            if item is not None:
-                if data:
-                    self.push_data(item, self.cdata_key, data)
-                self.item = self.push_data(self.item, name, item)
-            else:
-                self.item = self.push_data(self.item, name, data)
-        else:
-            self.item = self.data = None
+        element = self.stack.pop()
         self.path.pop()
+        
+        # Apply postprocessor if available
+        if self.postprocessor:
+            for key in list(element.keys()):
+                new_key, new_value = self.postprocessor(self.path, key, element[key])
+                if new_key != key:
+                    del element[key]
+                element[new_key] = new_value
+        
+        # Check if we should trigger item callback
+        if len(self.path) == self.item_depth:
+            if not self.item_callback(self.path[:], element):
+                raise ParsingInterrupted()
+            if self.item_depth > 0:
+                return
+        
+        # If this is the root element, store it
+        if not self.stack:
+            self.item = element
+        else:
+            # Add this element to its parent
+            parent = self.stack[-1]
+            self.push_data(parent, name, element)
 
     def characters(self, data):
-        if not self.data:
-            self.data = data
-        else:
-            self.data += self.cdata_separator + data
+        if not self.stack:
+            return
+            
+        if self.strip_whitespace:
+            data = data.strip()
+        
+        if not data:
+            return
+            
+        element = self.stack[-1]
+        
+        # If force_cdata is True or element has no other content, use cdata_key
+        if self.force_cdata or not any(k != self.cdata_key and not k.startswith(self.attr_prefix) for k in element.keys()):
+            if self.cdata_key in element:
+                element[self.cdata_key] = element[self.cdata_key] + self.cdata_separator + data
+            else:
+                element[self.cdata_key] = data
 
     def push_data(self, item, key, data):
-        if self.postprocessor is not None:
-            result = self.postprocessor(self.path, key, data)
-            if result is None:
-                return item
-            key, data = result
-        if item is None:
-            item = self.dict_constructor()
-        try:
-            value = item[key]
-            if isinstance(value, list):
-                value.append(data)
-            else:
-                item[key] = [value, data]
-        except KeyError:
+        if key in item:
+            # Convert to list if not already
+            if not isinstance(item[key], list):
+                item[key] = [item[key]]
+            item[key].append(data)
+        else:
             item[key] = data
-        return item
 
 
 def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
@@ -249,57 +249,71 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
     return handler.item
 
 
-def _emit(key, value, content_handler,
-          attr_prefix='@',
-          cdata_key='#text',
-          depth=0,
-          preprocessor=None,
-          pretty=False,
-          newl='\n',
-          indent='\t'):
+def _emit(key, value, content_handler, attr_prefix='@', cdata_key='#text',
+    depth=0, preprocessor=None, pretty=False, newl='\n', indent='\t'):
+    """TODO: Implement this function"""
     if preprocessor is not None:
         result = preprocessor(key, value)
         if result is None:
             return
         key, value = result
-    if not isinstance(value, (list, tuple)):
-        value = [value]
-    if depth == 0 and len(value) > 1:
-        raise ValueError('document with multiple roots')
-    for v in value:
-        if v is None:
-            v = OrderedDict()
-        elif not isinstance(v, dict):
-            v = _unicode(v)
-        if isinstance(v, _basestring):
-            v = OrderedDict(((cdata_key, v),))
+    
+    if not isinstance(key, _basestring):
+        key = _unicode(key)
+    
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _emit(key, item, content_handler, attr_prefix, cdata_key, depth, preprocessor, pretty, newl, indent)
+        return
+    
+    if pretty:
+        content_handler.ignorableWhitespace(depth * indent)
+    
+    if isinstance(value, dict):
+        attrs = {}
         cdata = None
-        attrs = OrderedDict()
-        children = []
-        for ik, iv in v.items():
-            if ik == cdata_key:
-                cdata = iv
-                continue
-            if ik.startswith(attr_prefix):
-                attrs[ik[len(attr_prefix):]] = iv
-                continue
-            children.append((ik, iv))
-        if pretty:
-            content_handler.ignorableWhitespace(depth * indent)
+        children = {}
+        
+        for k, v in value.items():
+            if isinstance(k, _basestring) and k.startswith(attr_prefix):
+                attr_name = k[len(attr_prefix):]
+                attrs[attr_name] = _unicode(v)
+            elif k == cdata_key:
+                cdata = v
+            else:
+                children[k] = v
+        
         content_handler.startElement(key, AttributesImpl(attrs))
-        if pretty and children:
-            content_handler.ignorableWhitespace(newl)
-        for child_key, child_value in children:
-            _emit(child_key, child_value, content_handler,
-                  attr_prefix, cdata_key, depth+1, preprocessor,
-                  pretty, newl, indent)
+        
         if cdata is not None:
-            content_handler.characters(cdata)
-        if pretty and children:
-            content_handler.ignorableWhitespace(depth * indent)
+            if isinstance(cdata, _basestring):
+                content_handler.characters(cdata)
+            else:
+                content_handler.characters(_unicode(cdata))
+        
+        if children:
+            if pretty and (cdata is None or not str(cdata).strip()):
+                content_handler.ignorableWhitespace(newl)
+            
+            for child_key, child_value in children.items():
+                _emit(child_key, child_value, content_handler, attr_prefix, cdata_key, depth + 1, preprocessor, pretty, newl, indent)
+            
+            if pretty:
+                content_handler.ignorableWhitespace(depth * indent)
+        
         content_handler.endElement(key)
-        if pretty and depth:
-            content_handler.ignorableWhitespace(newl)
+        
+    else:
+        content_handler.startElement(key, AttributesImpl({}))
+        if value is not None:
+            if isinstance(value, _basestring):
+                content_handler.characters(value)
+            else:
+                content_handler.characters(_unicode(value))
+        content_handler.endElement(key)
+    
+    if pretty:
+        content_handler.ignorableWhitespace(newl)
 
 
 def unparse(input_dict, output=None, encoding='utf-8', full_document=True,
@@ -347,7 +361,8 @@ if __name__ == '__main__':  # pragma: no cover
     item_depth = int(item_depth)
 
     def handle_item(path, item):
-        marshal.dump((path, item), sys.stdout)
+        """TODO: Implement this function"""
+        marshal.dump(item, sys.stdout.buffer if hasattr(sys.stdout, 'buffer') else sys.stdout)
         return True
 
     try:
