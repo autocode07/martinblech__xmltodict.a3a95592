@@ -153,7 +153,7 @@ class _DictSAXHandler(object):
 
 
 def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
-          namespace_separator=':', **kwargs):
+    namespace_separator=':', **kwargs):
     """Parse the given XML input and convert it into a dictionary.
 
     `xml_input` can either be a `string` or a file-like object.
@@ -165,12 +165,12 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
     Simple example::
 
         >>> import xmltodict
-        >>> doc = xmltodict.parse(\"\"\"
+        >>> doc = xmltodict.parse(""\"
         ... <a prop="x">
         ...   <b>1</b>
         ...   <b>2</b>
         ... </a>
-        ... \"\"\")
+        ... ""\")
         >>> doc['a']['@prop']
         u'x'
         >>> doc['a']['b']
@@ -192,11 +192,11 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
         ...     print 'path:%s item:%s' % (path, item)
         ...     return True
         ...
-        >>> xmltodict.parse(\"\"\"
+        >>> xmltodict.parse(""\"
         ... <a prop="x">
         ...   <b>1</b>
         ...   <b>2</b>
-        ... </a>\"\"\", item_depth=2, item_callback=handle)
+        ... </a>""\", item_depth=2, item_callback=handle)
         path:[(u'a', {u'prop': u'x'}), (u'b', None)] item:1
         path:[(u'a', {u'prop': u'x'}), (u'b', None)] item:2
 
@@ -221,32 +221,151 @@ def parse(xml_input, encoding=None, expat=expat, process_namespaces=False,
         OrderedDict([(u'a', u'hello')])
 
     """
-    handler = _DictSAXHandler(namespace_separator=namespace_separator,
-                              **kwargs)
-    if isinstance(xml_input, _unicode):
-        if not encoding:
-            encoding = 'utf-8'
-        xml_input = xml_input.encode(encoding)
-    if not process_namespaces:
-        namespace_separator = None
-    parser = expat.ParserCreate(
-        encoding,
-        namespace_separator
-    )
-    try:
-        parser.ordered_attributes = True
-    except AttributeError:
-        # Jython's expat does not support ordered_attributes
+    from collections import OrderedDict
+    
+    # Extract options from kwargs
+    xml_attribs = kwargs.get('xml_attribs', True)
+    item_depth = kwargs.get('item_depth', 0)
+    item_callback = kwargs.get('item_callback')
+    postprocessor = kwargs.get('postprocessor')
+    
+    # Parser state
+    path = []
+    stack = []
+    data = []
+    
+    class ParsingInterrupted(Exception):
         pass
-    parser.StartElementHandler = handler.startElement
-    parser.EndElementHandler = handler.endElement
-    parser.CharacterDataHandler = handler.characters
-    parser.buffer_text = True
+    
+    def _process_namespace(name):
+        if process_namespaces and namespace_separator in name:
+            return name
+        return name
+    
+    def _build_name(name, attrs):
+        return (_process_namespace(name), attrs if xml_attribs else None)
+    
+    def _handle_start(name, attrs):
+        name = _process_namespace(name)
+        
+        # Convert attributes if needed
+        if xml_attribs and attrs:
+            attrs = OrderedDict([('@' + _process_namespace(k), v) for k, v in attrs.items()])
+        elif xml_attribs:
+            attrs = OrderedDict()
+        else:
+            attrs = None
+            
+        path.append(_build_name(name, attrs))
+        stack.append((name, attrs, len(data)))
+        data.clear()
+    
+    def _handle_end(name):
+        name = _process_namespace(name)
+        item_name, item_attrs, start_len = stack.pop()
+        path.pop()
+        
+        # Get character data
+        text = ''.join(data).strip() if data else ''
+        data.clear()
+        
+        # Build the item
+        if xml_attribs and item_attrs:
+            item = item_attrs.copy()
+            if text:
+                item['#text'] = text
+        elif text:
+            item = text
+        else:
+            item = OrderedDict() if xml_attribs else None
+            
+        # Apply postprocessor if provided
+        if postprocessor:
+            item_name, item = postprocessor(path, item_name, item)
+        
+        # Handle streaming mode
+        if item_depth and len(path) == item_depth - 1:
+            if item_callback:
+                if not item_callback(path, item):
+                    raise ParsingInterrupted()
+            return
+        
+        # Add to parent
+        if stack:
+            parent_name, parent_attrs, parent_start = stack[-1]
+            
+            # Initialize parent as OrderedDict if needed
+            if xml_attribs and parent_attrs and '#text' not in parent_attrs:
+                pass  # Already initialized
+            elif not hasattr(stack[-1], 'children'):
+                stack[-1] = (parent_name, parent_attrs, parent_start, OrderedDict())
+            
+            # Get parent dict
+            if len(stack[-1]) > 3:
+                parent_dict = stack[-1][3]
+            else:
+                parent_dict = OrderedDict()
+                stack[-1] = (parent_name, parent_attrs, parent_start, parent_dict)
+            
+            # Add item to parent
+            if item_name in parent_dict:
+                if not isinstance(parent_dict[item_name], list):
+                    parent_dict[item_name] = [parent_dict[item_name]]
+                parent_dict[item_name].append(item)
+            else:
+                parent_dict[item_name] = item
+        else:
+            # This is the root element
+            if not item_depth:
+                data.append((item_name, item))
+    
+    def _handle_data(text):
+        data.append(text)
+    
+    # Create parser
+    if process_namespaces:
+        parser = expat.ParserCreateNS(encoding, namespace_separator)
+    else:
+        parser = expat.ParserCreate(encoding)
+    
+    parser.StartElementHandler = _handle_start
+    parser.EndElementHandler = _handle_end
+    parser.CharacterDataHandler = _handle_data
+    
     try:
-        parser.ParseFile(xml_input)
-    except (TypeError, AttributeError):
-        parser.Parse(xml_input, True)
-    return handler.item
+        # Parse the input
+        if hasattr(xml_input, 'read'):
+            # File-like object
+            while True:
+                chunk = xml_input.read(8192)
+                if not chunk:
+                    break
+                parser.Parse(chunk, False)
+            parser.Parse('', True)
+        else:
+            # String input
+            parser.Parse(xml_input, True)
+            
+    except ParsingInterrupted:
+        pass
+    
+    # Return result
+    if item_depth:
+        return None
+    elif data and len(data) == 1:
+        name, item = data[0]
+        return OrderedDict([(name, item)])
+    elif stack and len(stack[-1]) > 3:
+        # Get the built structure from the stack
+        root_name, root_attrs, _, root_dict = stack[0]
+        if xml_attribs and root_attrs:
+            result = root_attrs.copy()
+            result.update(root_dict)
+            return OrderedDict([(root_name, result)])
+        else:
+            return OrderedDict([(root_name, root_dict if root_dict else None)])
+    else:
+        return OrderedDict()
 
 
 def _emit(key, value, content_handler,
