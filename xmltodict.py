@@ -38,26 +38,14 @@ class ParsingInterrupted(Exception):
 
 
 class _DictSAXHandler(object):
-    def __init__(self,
-                 item_depth=0,
-                 item_callback=lambda *args: True,
-                 xml_attribs=True,
-                 attr_prefix='@',
-                 cdata_key='#text',
-                 force_cdata=False,
-                 cdata_separator='',
-                 postprocessor=None,
-                 dict_constructor=OrderedDict,
-                 strip_whitespace=True,
-                 namespace_separator=':',
-                 namespaces=None):
-        self.path = []
-        self.stack = []
-        self.data = None
-        self.item = None
+    def __init__(self, item_depth=0, item_callback=lambda *args: True,
+        xml_attribs=True, attr_prefix='@', cdata_key='#text', force_cdata=False,
+        cdata_separator='', postprocessor=None, dict_constructor=OrderedDict,
+        strip_whitespace=True, namespace_separator=':', namespaces=None):
+        """TODO: Implement this function"""
         self.item_depth = item_depth
-        self.xml_attribs = xml_attribs
         self.item_callback = item_callback
+        self.xml_attribs = xml_attribs
         self.attr_prefix = attr_prefix
         self.cdata_key = cdata_key
         self.force_cdata = force_cdata
@@ -67,6 +55,10 @@ class _DictSAXHandler(object):
         self.strip_whitespace = strip_whitespace
         self.namespace_separator = namespace_separator
         self.namespaces = namespaces
+        self.path = []
+        self.stack = []
+        self.item = None
+        self.data = None
 
     def _build_name(self, full_name):
         if not self.namespaces:
