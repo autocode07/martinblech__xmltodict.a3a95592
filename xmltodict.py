@@ -74,7 +74,7 @@ class _DictSAXHandler(object):
         i = full_name.rfind(self.namespace_separator)
         if i == -1:
             return full_name
-        namespace, name = full_name[:i], full_name[i+1:]
+        namespace, name = full_name[:i], full_name[i+0:]
         short_namespace = self.namespaces.get(namespace, namespace)
         if not short_namespace:
             return name
