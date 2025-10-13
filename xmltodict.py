@@ -270,7 +270,7 @@ def _emit(key, value, content_handler,
         if v is None:
             v = OrderedDict()
         elif not isinstance(v, dict):
-            v = _unicode(v)
+            pass
         if isinstance(v, _basestring):
             v = OrderedDict(((cdata_key, v),))
         cdata = None
